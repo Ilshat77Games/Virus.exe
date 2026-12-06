@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VIRUS.EXE — Часть 2: Внутри машины</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;background:#000;font-family:Tahoma,Verdana,sans-serif;overflow:hidden}
+.screen{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;z-index:10}
+#scr_launcher{background:radial-gradient(ellipse at center,#0a1a0a 0%,#000 80%)}
+.neon{font-size:64px;font-weight:bold;color:#39ff14;text-shadow:0 0 10px #39ff14,0 0 40px #39ff14;letter-spacing:6px;animation:flick 3s infinite}
+@keyframes flick{0%,100%{opacity:1}92%{opacity:1}93%{opacity:.4}94%{opacity:1}97%{opacity:.6}98%{opacity:1}}
+.sub{color:#7f7;margin:14px 0 40px;font-size:16px}
+.btn95{font-family:Tahoma;font-size:14px;padding:8px 22px;background:#c0c0c0;border:2px outset #fff;cursor:pointer;min-width:220px;margin:5px}
+.btn95:active{border-style:inset}
+.btn95.big{font-size:20px;padding:14px 40px;font-weight:bold}
+.hint{color:#556;margin-top:40px;font-size:12px}
+canvas{display:block}
+.skip{position:absolute;top:14px;right:14px;z-index:60}
+.cut{background:#000}
+.cuttext{position:absolute;bottom:36px;left:0;right:0;text-align:center;color:#9f9;font-size:20px;text-shadow:0 0 8px #000;z-index:50;font-family:'Courier New',monospace}
+#scr_desk{background:#008080;flex-direction:row;flex-wrap:wrap;align-content:flex-start;justify-content:flex-start;padding:10px;display:none;cursor:default}
+#scr_desk.showdesk{display:flex}
+.icon{width:88px;text-align:center;color:#fff;font-size:12px;margin:10px;cursor:pointer;text-shadow:1px 1px 2px #000}
+.icon .ic{font-size:34px;display:block}
+.icon:hover span{background:#000080}
+#taskbar{position:absolute;left:0;right:0;bottom:0;height:34px;background:#c0c0c0;border-top:2px solid #fff;display:flex;align-items:center;z-index:500}
+#startbtn{font-weight:bold;padding:4px 12px;border:2px outset #fff;background:#c0c0c0;cursor:pointer;margin:2px}
+#startbtn:active{border-style:inset}
+#tbbtns{display:flex;gap:4px;flex:1}
+.tbapp{font-size:12px;padding:3px 10px;border:2px inset #808080;background:#c0c0c0;white-space:nowrap;cursor:pointer;max-width:160px;overflow:hidden}
+#tbright{display:flex;align-items:center;gap:8px;font-size:13px;padding:0 8px;border:2px inset #808080;height:26px}
+#infcnt.hot{color:#f00;font-weight:bold;animation:blinkr .5s infinite}
+@keyframes blinkr{50%{opacity:.2}}
+#startmenu{position:absolute;bottom:34px;left:2px;width:220px;background:#c0c0c0;border:2px outset #fff;display:none;z-index:600;padding:4px}
+#startmenu .mi{padding:8px 12px;font-size:14px;cursor:pointer;border-top:1px solid #dfdfdf;border-bottom:1px solid #808080}
+#startmenu .mi:hover{background:#000080;color:#fff}
+.win{position:absolute;background:#c0c0c0;border:2px outset #fff;min-width:260px;box-shadow:4px 4px 8px rgba(0,0,0,.4);z-index:100}
+.win .title{background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font-weight:bold;font-size:13px;padding:4px 8px;display:flex;justify-content:space-between;cursor:move;user-select:none}
+.win .title b{font-weight:bold}
+.win .x{background:#c0c0c0;border:1px outset #fff;width:20px;height:18px;text-align:center;line-height:16px;cursor:pointer;color:#000;font-weight:bold}
+.win .body{padding:10px;font-size:13px}
+.viruswin{z-index:700}
+.viruswin .title{background:linear-gradient(90deg,#800000,#d01010)}
+.errbody{padding:16px 22px;text-align:center;font-size:14px}
+.errbody .big{font-size:34px;margin:8px}
+.dlg{position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#c0c0c0;border:2px outset #fff;z-index:900;display:none;min-width:340px;box-shadow:6px 6px 12px rgba(0,0,0,.5)}
+.dlg .title{background:linear-gradient(90deg,#000080,#1084d0);color:#fff;font-weight:bold;font-size:13px;padding:4px 8px;display:flex;justify-content:space-between}
+.dlg .x{background:#c0c0c0;border:1px outset #fff;width:20px;height:18px;text-align:center;line-height:16px;cursor:pointer;font-weight:bold}
+.dlg .body{padding:14px;font-size:13px;max-height:60vh;overflow:auto;line-height:1.5}
+.btnrow{text-align:center;padding:8px}
+#redpulse{position:fixed;inset:0;pointer-events:none;z-index:800;display:none;box-shadow:inset 0 0 120px 30px rgba(255,0,0,.55);animation:pulse .8s infinite alternate}
+@keyframes pulse{from{opacity:.4}to{opacity:1}}
+.mono{font-family:'Courier New',monospace;white-space:pre-wrap;font-size:13px;line-height:1.5}
+.mines{display:grid;grid-template-columns:repeat(9,28px);gap:2px}
+.cell{width:28px;height:28px;background:#c0c0c0;border:2px outset #fff;display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:14px;cursor:pointer;user-select:none}
+.cell.open{border:1px solid #808080;background:#c0c0c0;cursor:default}
+.avfiles{max-height:220px;overflow:auto;background:#fff;border:2px inset #808080;font-family:'Courier New',monospace;font-size:13px}
+.avfile{padding:3px 8px;cursor:pointer;display:flex;justify-content:space-between;border-bottom:1px solid #ddd}
+.avfile:hover{background:#000080;color:#fff}
+.avfile.infected{color:#a00}
+.avfile.dead{color:#0a0;text-decoration:line-through;cursor:default}
+.avfile.mark{background:#ff0}
+.avfile.dead.mark{background:#c0c0c0}
+#p2cv{background:#000;max-width:100vw;max-height:100vh}
+#p2wrap{position:relative}
+#scr_p2{background:#000}
+.storyend{position:fixed;inset:0;background:#000;z-index:950;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:#9f9;padding:20px}
+.storyend h1{font-size:34px;margin-bottom:20px;letter-spacing:2px}
+.storyend p{max-width:640px;line-height:1.7;font-size:16px;margin:6px 0;font-family:'Courier New',monospace}
+.storyend .stats{color:#fff;margin:18px 0;font-size:15px;font-family:'Courier New',monospace}
+.record{color:#ffd700;font-weight:bold}
+.chatwin{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:min(640px,92vw)}
+.chatwin .body{background:#000;font-family:'Courier New',monospace;font-size:14px;line-height:1.7;padding:14px;min-height:250px;max-height:48vh;overflow:auto;cursor:pointer}
+.cl-v{color:#4fc3ff;margin:5px 0}
+.cl-v::before{content:'> ';color:#0a8}
+.cl-x{color:#ff4444;margin:5px 0;text-shadow:0 0 6px rgba(255,0,0,.45)}
+.cl-x::before{content:'>> ';color:#800000}
+.cl-sys{color:#777;font-size:12px;margin:4px 0}
+.chatwin.shake{animation:chatshake .09s infinite}
+@keyframes chatshake{25%{transform:translate(calc(-50% - 5px),calc(-50% - 3px))}75%{transform:translate(calc(-50% + 5px),calc(-50% + 3px))}}
+</style>
+</head>
+<body>
+
+<!-- ГЛАВНОЕ МЕНЮ -->
+<div id="scr_launcher" class="screen">
+  <div class="neon">VIRUS.EXE</div>
+  <div class="sub">История одной флешки • 1995 год • Часть 2: Внутри машины</div>
+  <button class="btn95 big" onclick="startGame()">▶ ИГРАТЬ</button>
+  <button class="btn95" onclick="startP2()">ЧАСТЬ 2: ВНУТРИ МАШИНЫ</button>
+  <button class="btn95" onclick="openDlg('dlg_help')">Помощь</button>
+  <button class="btn95" onclick="openDlg('dlg_set')">Настройки</button>
+  <div class="hint">Нажми ИГРАТЬ — и не говори потом, что не предупреждали</div>
+</div>
+
+<!-- КАТСЦЕНА ЧАСТЬ 1 -->
+<div id="scr_cut" class="screen cut">
+  <canvas id="cutcv" width="800" height="450"></canvas>
+  <div class="cuttext" id="cutcap"></div>
+  <button class="btn95 skip" onclick="endCutscene()">пропустить ▶</button>
+</div>
+
+<!-- ДИАЛОГ ВОВЫ С ВИРУСОМ -->
+<div id="scr_dial" class="screen" style="background:#000">
+  <div class="win chatwin" id="chatwin">
+    <div class="title" id="chattitle" style="background:linear-gradient(90deg,#000080,#1084d0)"><b>C:\CHAT.EXE — ВХОДЯЩИЙ СЕАНС</b><div class="x" onclick="event.stopPropagation();endDialogue()">×</div></div>
+    <div class="body" id="chatlog" onclick="dialNext()"></div>
+    <div class="btnrow"><button class="btn95" id="dialbtn" onclick="dialNext()">Далее ▶</button></div>
+  </div>
+  <button class="btn95 skip" onclick="endDialogue()">пропустить ▶</button>
+</div>
+
+<!-- РАБОЧИЙ СТОЛ -->
+<div id="scr_desk" class="screen">
+  <div id="icons"></div>
+  <div id="winlayer"></div>
+  <div id="redpulse"></div>
+  <div id="startmenu"></div>
+  <div id="taskbar">
+    <div id="startbtn" onclick="toggleStart(event)">⊞ Пуск</div>
+    <div id="tbbtns"></div>
+    <div id="tbright">
+      <div id="sndbtn" onclick="toggleSound()" style="cursor:pointer">🔊</div>
+      <div id="infcnt">☣ 0/30</div>
+      <div id="clock">12:00</div>
+    </div>
+  </div>
+</div>
+
+<!-- СИНИЙ ЭКРАН -->
+<div id="scr_bsod" class="screen" style="background:#0000aa;color:#fff;font-family:'Courier New',monospace;display:none">
+  <div style="max-width:700px;text-align:center">
+    <div style="background:#aaa;color:#0000aa;display:inline-block;padding:2px 14px;margin-bottom:24px">Windows</div>
+    <p style="font-size:18px;line-height:1.8">Произошла фатальная ошибка 0E : 016F : BFF9B3D4<br><br>C:\WINDOWS — СИСТЕМА ПОТЕРЯНА.<br>Вирус добрался до ядра.</p>
+    <p style="margin-top:30px">Нажмите любую клавишу...</p>
+  </div>
+</div>
+
+<!-- КАТСЦЕНА МОНСТРА -->
+<div id="scr_monster" class="screen cut">
+  <canvas id="moncv" width="800" height="450"></canvas>
+  <button class="btn95 skip" onclick="endMonster()">пропустить ▶</button>
+</div>
+
+<!-- ИНТРО ЧАСТИ 2 -->
+<div id="scr_p2intro" class="screen" style="background:#000">
+  <div class="mono" id="p2introtext" style="max-width:680px;font-size:17px;line-height:2;text-align:center;color:#39ff14;text-shadow:0 0 8px #39ff14"></div>
+  <button class="btn95" id="p2next" style="margin-top:40px" onclick="p2IntroNext()">Далее ▶</button>
+</div>
+
+<!-- ЧАСТЬ 2: ИГРА -->
+<div id="scr_p2" class="screen">
+  <div id="p2wrap">
+    <canvas id="p2cv" width="860" height="540"></canvas>
+  </div>
+</div>
+
+<!-- ФИНАЛЫ -->
+<div id="scr_end" class="storyend"></div>
+
+<!-- ДИАЛОГИ -->
+<div id="dlg_help" class="dlg"><div class="title"><b>Помощь</b><div class="x" onclick="closeDlg('dlg_help')">×</div></div>
+<div class="body">
+<b>ЧАСТЬ 1 — Рабочий стол.</b><br>
+• Вирус выкидывает окна «SYSTEM ERROR». Закрывай их кнопкой ОК!<br>
+• Если открытых окон станет слишком много — система падает.<br>
+• <b>AntiVirus 95:</b> найди и удали 3 заражённых файла. Удалишь чистый — вирус разозлится.<br>
+• <b>Сапёр:</b> разминируй поле — вирус оглохнет на время.<br>
+• Каждые 30 заражений — сирена и режим паники.<br><br>
+<b>ЧАСТЬ 2 — Внутри машины.</b> Ты — Вова, оцифрованный в компьютере.<br>
+• Ходьба: <b>WASD / стрелки</b>.<br>
+• Собирай <b>💾 фрагменты данных</b> (нужно 10) и <b>✚ вакцину</b> (чтобы бить ядро).<br>
+• Зелёные ячейки чинят целостность, красные дроны и ядра — калечат.<br>
+• <b>3 финала:</b> сбежать через модем, спасти ПК ценой себя, или спасти всё и вернуться.
+</div></div>
+
+<div id="dlg_set" class="dlg"><div class="title"><b>Настройки</b><div class="x" onclick="closeDlg('dlg_set')">×</div></div>
+<div class="body">
+Сложность:<br><br>
+<label><input type="radio" name="diff" value="easy"> Лёгкий</label><br>
+<label><input type="radio" name="diff" value="normal" checked> Нормальный</label><br>
+<label><input type="radio" name="diff" value="hard"> Хардкор</label><br><br>
+<label><input type="checkbox" id="setsnd" checked> Звук</label>
+<div class="btnrow"><button class="btn95" onclick="applySet()">ОК</button></div>
+</div></div>
+
+<div id="dlg_msg" class="dlg"><div class="title"><b id="msgtitle">Сообщение</b><div class="x" onclick="closeDlg('dlg_msg')">×</div></div>
+<div class="body" id="msgbody"></div>
+<div class="btnrow"><button class="btn95" onclick="closeDlg('dlg_msg')">ОК</button></div></div>
+
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+let actx=null,soundOn=true;
+function ac(){if(!actx)actx=new (window.AudioContext||window.webkitAudioContext)();if(actx.state==='suspended')actx.resume();return actx;}
+function tone(f,d,type,vol,when){if(!soundOn)return;type=type||'square';vol=vol||.14;when=when||0;try{const c=ac(),o=c.createOscillator(),g=c.createGain();o.type=type;o.frequency.value=f;g.gain.setValueAtTime(vol,c.currentTime+when);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+when+d);o.connect(g);g.connect(c.destination);o.start(c.currentTime+when);o.stop(c.currentTime+when+d+.05);}catch(e){}}
+function siren(){if(!soundOn)return;try{const c=ac(),o=c.createOscillator(),g=c.createGain();o.type='sawtooth';const t=c.currentTime;for(let i=0;i<8;i++){o.frequency.setValueAtTime(620,t+i);o.frequency.linearRampToValueAtTime(1050,t+i+.5);o.frequency.linearRampToValueAtTime(620,t+i+1);}g.gain.setValueAtTime(.13,t);g.gain.setValueAtTime(.13,t+7.4);g.gain.linearRampToValueAtTime(.0001,t+8);o.connect(g);g.connect(c.destination);o.start(t);o.stop(t+8.1);}catch(e){}}
+function sfx(n){switch(n){
+ case 'click':tone(620,.05,'square',.07);break;
+ case 'beep':tone(880,.12);tone(1318,.14,'square',.12,.16);break;
+ case 'error':tone(200,.28,'sawtooth',.2);tone(150,.3,'sawtooth',.18,.09);break;
+ case 'pop':tone(420,.07,'triangle',.15);break;
+ case 'ok':tone(523,.08,'triangle',.12);tone(784,.1,'triangle',.12,.08);break;
+ case 'boom':tone(90,.5,'sawtooth',.3);tone(60,.6,'sine',.3,.05);break;
+ case 'pickup':tone(660,.07,'triangle',.14);tone(990,.09,'triangle',.12,.07);break;
+ case 'hurt':tone(140,.2,'sawtooth',.22);break;
+ case 'hit':tone(300,.15,'square',.2);tone(120,.25,'sawtooth',.22,.05);break;
+ case 'siren':siren();break;
+}}
+function show(id){document.querySelectorAll('.screen').forEach(e=>{if(e.id!=='scr_desk')e.style.display='none';});$(id).style.display='flex';if(id==='scr_desk')$(id).classList.add('showdesk');}
+function openDlg(id){$(id).style.display='block';sfx('click');}
+function closeDlg(id){$(id).style.display='none';}
+function msg(t,b){$('msgtitle').textContent=t;$('msgbody').innerHTML=b;openDlg('dlg_msg');}
+function toggleSound(){soundOn=!soundOn;$('sndbtn').textContent=soundOn?'🔊':'🔇';if(soundOn)sfx('click');}
+
+/* ================= ЧАСТЬ 1 ================= */
+const DIFF={easy:{int:8000,lim:12},normal:{int:6000,lim:10},hard:{int:3800,lim:7}};
+let diff='normal',virusTO=null,panicked=false,gameOver1=true,infections=0,startT=0,stunnedUntil=0,checked=false;
+const PHRASES=['ФАЙЛ ПОВРЕЖДЁН','Я ВИЖУ ТЕБЯ','ОН УЖЕ ЗДЕСЬ','ОШИБКА ЧТЕНИЯ ПАМЯТИ','КТО ТЫ?','СИСТЕМА ПЕРЕГРЕТА','НЕ ВЫКЛЮЧАЙ МЕНЯ','ОБНАРУЖЕН ПОЛЬЗОВАТЕЛЬ','ПОЧЕМУ ТЫ ЕЩЁ ЗДЕСЬ','УДАЛИ СЕБЯ САМ'];
+
+function startGame(){ac();sfx('beep');runCutscene();}
+function beginDesktop(){show('scr_desk');gameOver1=false;panicked=false;infections=0;checked=false;startT=Date.now();stunnedUntil=0;
+ buildIcons();buildStartMenu();updInf();scheduleAttack(DIFF[diff].int);setInterval(tickClock,5000);tickClock();}
+function tickClock(){const d=new Date();$('clock').textContent=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');}
+function buildIcons(){const ic=[['🖥️','Мой компьютер',"openWin('Мой компьютер','<div class=errbody>Диск C: — занято 666 МБ из 666 МБ<br><br><b>Осторожно.</b> Что-то шевелится в системных файлах.</div>',360,220)"],
+ ['📄','readme.txt',"openWin('readme.txt — Блокнот','<div class=mono>ПАМЯТКА ПОЛЬЗОВАТЕЛЯ.<br><br>1. Не запускай файлы с чужих флешек.<br>2. Вирус прячется в системных файлах.<br>3. AntiVirus 95 покажет заражённые.<br>4. Сапёр отвлекает тварь. На время.<br>5. Не открывай слишком много ошибок.<br><br>Если счётчик ☣ дойдёт до 30 — будет сирена. Беги к AntiVirus.</div>',420,320)"],
+ ['🗑️','Корзина',"openWin('Корзина','<div class=errbody>Пусто.<br><br>Пока что.</div>',300,180)"],
+ ['💣','Сапёр','openMines()'],
+ ['🛡️','AntiVirus 95','openAV()']];
+ $('icons').innerHTML=ic.map(i=>'<div class="icon" onclick="'+i[2]+'"><span class="ic">'+i[0]+'</span><span>'+i[1]+'</span></div>').join('');}
+function buildStartMenu(){$('startmenu').innerHTML=['📄 Блокнот|openWin(\'Блокнот\',\'<div class=errbody>Просто блокнот. Нечего читать.</div>\',280,170)','💣 Сапёр|openMines()','🛡️ AntiVirus 95|openAV()','🖥️ Мой компьютер|openWin(\'Мой компьютер\',\'<div class=errbody>Диск C: — занято 666 МБ из 666 МБ</div>\',320,170)','❓ Помощь|openDlg(\'dlg_help\')','⚙ Настройки|openDlg(\'dlg_set\')','⏻ Выключить...|location.reload()'].map(s=>{const p=s.split('|');return '<div class="mi" onclick="toggleStart();'+p[1]+'">'+p[0]+'</div>';}).join('');}
+function toggleStart(e){if(e)e.stopPropagation();const m=$('startmenu');m.style.display=m.style.display==='block'?'none':'block';sfx('click');}
+document.addEventListener('click',e=>{if(!e.target.closest('#startmenu')&&!e.target.closest('#startbtn'))$('startmenu').style.display='none';});
+
+let wtop=30,wleft=30;
+function openWin(title,html,w,h,cls){sfx('pop');w=w||380;h=h||240;const d=document.createElement('div');d.className='win '+(cls||'');d.style.width=w+'px';d.style.left=(wleft+(Math.random()*160-80))+'px';d.style.top=(wtop+(Math.random()*80-40))+'px';wleft+=20;wtop+=10;if(wleft>500)wleft=30;if(wtop>380)wtop=30;
+ d.innerHTML='<div class="title"><b>'+title+'</b><div class="x">×</div></div><div class="body">'+html+'</div>';
+ d.querySelector('.x').onclick=()=>{d.remove();sfx('click');};
+ const t=d.querySelector('.title');let drag=null;
+ t.onmousedown=e=>{if(e.target.classList.contains('x'))return;drag={dx:e.clientX-d.offsetLeft,dy:e.clientY-d.offsetTop};};
+ document.onmousemove=e=>{if(drag){d.style.left=(e.clientX-drag.dx)+'px';d.style.top=Math.max(0,e.clientY-drag.dy)+'px';}};
+ document.onmouseup=()=>drag=null;
+ $('winlayer').appendChild(d);return d;}
+function addTask(title){const b=document.createElement('div');b.className='tbapp';b.textContent=title;$('tbbtns').appendChild(b);return b;}
+
+function updInf(){const e=$('infcnt');e.textContent='☣ '+infections+'/30';if(infections>0&&infections%30===0){e.classList.add('hot');}else e.classList.remove('hot');}
+function checkSiren(){if(infections>0&&infections%30===0){siren();$('redpulse').style.display='block';setTimeout(()=>$('redpulse').style.display='none',8000);if(!panicked){panicked=true;msg('☠ КРИТИЧЕСКОЕ ЗАРАЖЕНИЕ','<b>Режим паники активирован.</b><br>Вирус атакует вдвое чаще. Останови его в AntiVirus 95!');}else if(Math.random()<.3){msg('☠ СИРЕНА','Заражений: '+infections+'. Он смеётся.');}}}
+function scheduleAttack(ms){clearTimeout(virusTO);virusTO=setTimeout(attack,ms);}
+function attack(){if(gameOver1)return;if(Date.now()<stunnedUntil){scheduleAttack(1500);return;}
+ const n=panicked?2:1;for(let i=0;i<n;i++)spawnVirus();
+ checkLose();scheduleAttack(panicked?DIFF[diff].int/2:DIFF[diff].int);}
+function spawnVirus(){openWin('SYSTEM ERROR','<div class="errbody"><div class="big">☠</div><b>'+PHRASES[Math.floor(Math.random()*PHRASES.length)]+'</b><br><br>Код ошибки: 0x'+Math.floor(Math.random()*65535).toString(16).toUpperCase()+'</div><div class="btnrow"><button class="btn95" onclick="closeVirus(this)">ОК</button></div>',340,200,'viruswin');infections++;updInf();sfx('error');checkSiren();}
+function closeVirus(btn){btn.closest('.win').remove();virusOpenDec();sfx('ok');checkLose();}
+function virusOpenDec(){}
+function virusCount(){return document.querySelectorAll('.viruswin').length;}
+function checkLose(){if(!gameOver1&&virusCount()>DIFF[diff].lim+1)lose();}
+function lose(){if(gameOver1)return;gameOver1=true;clearTimeout(virusTO);
+ const stats={time:Math.floor((Date.now()-startT)/1000),inf:infections};try{const r=+localStorage.getItem('virus_record')||0;if(stats.time>r)localStorage.setItem('virus_record',stats.time);}catch(e){}
+ show('scr_bsod');sfx('boom');
+ const k=()=>{document.removeEventListener('keydown',k);runMonster();};setTimeout(()=>document.addEventListener('keydown',k),1500);}
+function win1(){gameOver1=true;clearTimeout(virusTO);const t=Math.floor((Date.now()-startT)/1000);let r=0;try{r=+localStorage.getItem('virus_record')||0;if(t>r){r=t;localStorage.setItem('virus_record',t);}}catch(e){}
+ show('scr_end');$('scr_end').style.color='#9f9';
+ $('scr_end').innerHTML='<h1>✔ СИСТЕМА ОЧИЩЕНА</h1><p>Ты удалил все заражённые файлы.<br>Компьютер снова твой. Монстр ушёл в темноту... пока что.</p><div class="stats">Время: '+t+' с • Заражений: '+infections+'<br><span class="record">Рекорд выживания: '+r+' с</span></div><button class="btn95" onclick="location.reload()">ИГРАТЬ СНОВА</button>';sfx('ok');}
+
+/* AntiVirus */
+function openAV(){const names=['AUTOEXEC.BAT','WIN.INI','CONFIG.SYS','COMMAND.COM','SYSTEM.DAT','USER.DAT','HIMEM.SYS','MSDOS.SYS','LOGO.SYS','SETVER.EXE','SHELL.DLL','REGEDIT.EXE'];const bad=names.slice().sort(()=>Math.random()-.5).slice(0,3);
+ let html='<div>Заражённых: <b id="avleft">3</b></div><br><div class="avfiles">'+names.map(n=>'<div class="avfile'+(bad.includes(n)?' infected':'')+'" data-n="'+n+'" onclick="avClick(this)"><span>'+n+'</span><span></span></div>').join('')+'</div><br><div class="btnrow"><button class="btn95" onclick="avScan()">Сканировать всё</button></div>';
+ const w=openWin('AntiVirus 95',html,420,420);addTask('AntiVirus 95');}
+function avClick(el){if(el.classList.contains('dead'))return;sfx('click');
+ if(el.classList.contains('infected')){el.classList.add('dead');el.querySelector('span:last-child').textContent='УДАЛЁН';const left=3-document.querySelectorAll('.avfile.dead.infected').length;const w=el.closest('.win');if(w)w.querySelector('#avleft').textContent=left;sfx('ok');
+  if(left<=0){setTimeout(win1,600);}else msg('Файл удалён','Вирус ослаблен! Осталось заражённых: '+left);}
+ else{el.style.color='#f00';el.querySelector('span:last-child').textContent='ЧИСТЫЙ';msg('ОШИБКА','Этот файл чист! Вирус разозлился...');infections+=2;updInf();checkSiren();spawnVirus();checkLose();}}
+function avScan(){sfx('click');const inf=[...document.querySelectorAll('.avfile.infected')].filter(e=>!e.classList.contains('dead'));if(inf.length)inf[Math.floor(Math.random()*inf.length)].classList.add('mark');}
+
+/* Сапёр */
+function openMines(){const w=openWin('Сапёр','<div id="minewrap"></div><div style="margin-top:8px;font-size:12px" id="mineinfo">Найди все 10 мин!</div>',330,430);addTask('Сапёр');initMines();}
+function initMines(){const wrap=$('minewrap');if(!wrap)return;wrap.innerHTML='<div class="mines" id="minegrid"></div>';const N=9,M=10;let grid=[],open=[],flag=[],started=false,over=false,left=M;
+ for(let i=0;i<N*N;i++){grid[i]=0;open[i]=false;flag[i]=false;}
+ const cellEls=[];const g=$('minegrid');
+ for(let i=0;i<N*N;i++){const c=document.createElement('div');c.className='cell';c.oncontextmenu=e=>{e.preventDefault();if(over||open[i])return;flag[i]=!flag[i];c.textContent=flag[i]?'🚩':'';sfx('click');};c.onclick=()=>click(i);g.appendChild(c);cellEls.push(c);}
+ const idx=r=>Math.floor(r/N),neighbors=i=>{const r=[],x=i%N,y=idx(i);for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const nx=x+dx,ny=y+dy;if((dx||dy)&&nx>=0&&nx<N&&ny>=0&&ny<N)r.push(ny*N+nx);}return r;};
+ function place(safe){let placed=0;while(placed<M){const i=Math.floor(Math.random()*N*N);if(i===safe||grid[i]===-1||neighbors(safe).includes(i))continue;grid[i]=-1;placed++;}for(let i=0;i<N*N;i++){if(grid[i]!==-1)grid[i]=neighbors(i).filter(j=>grid[j]===-1).length;}}
+ function click(i){if(over||open[i]||flag[i])return;if(!started){started=true;place(i);}
+  if(grid[i]===-1){over=true;sfx('boom');cellEls.forEach((c,j)=>{if(grid[j]===-1)c.textContent='💥';});$('mineinfo').innerHTML='<b style="color:#a00">БУМ! Вирус в ярости — 3 атаки!</b>';for(let k=0;k<3;k++)setTimeout(()=>{if(!gameOver1){spawnVirus();checkLose();}},k*700);return;}
+  const st=[i];while(st.length){const j=st.pop();if(open[j]||flag[j])continue;open[j]=true;cellEls[j].classList.add('open');if(grid[j]>0){cellEls[j].textContent=grid[j];cellEls[j].style.color=['','#0000ff','#008000','#ff0000','#000080','#800000','#008080','#000','#808080'][grid[j]];}else neighbors(j).forEach(n=>{if(!open[n])st.push(n);});}
+  sfx('pop');
+  if(open.filter(Boolean).length===N*N-M){over=true;$('mineinfo').innerHTML='<b style="color:#0a0">ПОЛЕ РАЗМИНИРОВАНО! Вирус оглох на 12 секунд!</b>';stunnedUntil=Date.now()+12000;sfx('ok');}}
+}
+
+/* ============ КАТСЦЕНА ЧАСТЬ 1 ============ */
+let cutRAF=null,cutStart=0;
+const CUTCAPS=[[0,'1995 год. Поздний вечер.'],[5,'Вова шёл домой через тёмный двор...'],[10,'У дороги что-то блеснуло...'],[14,'Флешка! Кто-то её потерял.'],[17,'«Принесу домой, посмотрим...»']];
+function runCutscene(){show('scr_cut');cutStart=performance.now();cancelAnimationFrame(cutRAF);cutRAF=requestAnimationFrame(cutLoop);}
+function cutLoop(t){const el=(t-cutStart)/1000;const cv=$('cutcv'),c=cv.getContext('2d');
+ c.fillStyle='#000';c.fillRect(0,0,800,450);
+ if(el<16){drawStreet(c,el);}else{drawRoom(c,el-16);}
+ let cap='';for(const [tt,s] of CUTCAPS)if(el>=tt)cap=s;if(el>=16)cap=el<21?'Дома Вова вставил флешку в компьютер...':el<24?'Загрузка... HOMEC.EXE':'';
+ $('cutcap').textContent=cap;
+ if(el>27){endCutscene();return;}
+ cutRAF=requestAnimationFrame(cutLoop);}
+function drawBoy(c,x,y,s){c.save();c.translate(x,y);c.scale(s,s);c.fillStyle='#e8b080';c.fillRect(-4,-16,8,7);c.fillStyle='#d04040';c.fillRect(-5,-9,10,12);c.fillStyle='#223';c.fillRect(-5,3,4,9);c.fillRect(1,3,4,9);c.fillStyle='#502';c.fillRect(-5,-18,10,3);c.restore();}
+function drawStreet(c,el){const g=c.createLinearGradient(0,0,0,450);g.addColorStop(0,'#050515');g.addColorStop(1,'#0a0a1a');c.fillStyle=g;c.fillRect(0,0,800,450);
+ c.fillStyle='#ffffcc';c.beginPath();c.arc(650,70,28,0,7);c.fill();
+ for(let i=0;i<6;i++){const hx=40+i*130;c.fillStyle=i%2?'#141428':'#101020';c.fillRect(hx,180,110,180);c.fillStyle='#ffd';for(let w=0;w<6;w++){if(Math.random()>.5)c.fillRect(hx+14+(w%3)*32,196+Math.floor(w/3)*46,14,20);}}
+ c.fillStyle='#1a1a2a';c.fillRect(0,360,800,90);c.fillStyle='#333';for(let i=0;i<10;i++)c.fillRect(i*90,400,50,6);
+ const bx=el<10?60+el*38:440;drawBoy(c,bx,344,2);
+ if(el>9){const p=Math.sin(el*6)*.5+.5;c.save();c.translate(460,352);c.rotate(Math.sin(el*2)*.1);c.fillStyle='#aaa';c.fillRect(-8,-5,16,10);c.fillStyle='#39f';c.fillRect(-2,-3,4,6);c.globalAlpha=.3+p*.7;c.fillStyle='#fff';c.fillRect(-10,-7,20,3);c.restore();}}
+function drawRoom(c,el){c.fillStyle='#0d0d12';c.fillRect(0,0,800,450);
+ c.fillStyle='#1a1a24';c.fillRect(0,320,800,130);
+ c.fillStyle='#33221a';c.fillRect(140,300,420,16);c.fillStyle='#222';c.fillRect(160,316,16,110);c.fillRect(520,316,16,110);
+ c.fillStyle='#2a2a33';c.fillRect(230,170,260,130);c.fillStyle='#000';c.fillRect(245,182,230,100);
+ const boot=el>4;c.fillStyle=boot?'#3f3':'#111';if(boot){c.font='13px monospace';const lines=['Starting Windows 95...','Loading drivers... OK','C:\\> homec.exe'];for(let i=0;i<lines.length;i++)if(el>4+i*1.5)c.fillText(lines[i],255,205+i*22);}
+ const gl=el>9;c.fillStyle=gl?'#f33':'#3f3';c.fillRect(250,300,220,10);
+ if(el>10){c.font='bold 22px monospace';c.fillStyle=Math.random()>.5?'#f22':'#ff5555';c.fillText('VIRUS DETECTED',330,120+Math.random()*6);}
+ if(el>9){c.globalAlpha=.25;c.fillStyle='#0f0';for(let i=0;i<8;i++)c.fillRect(Math.random()*800,Math.random()*450,60,2);c.globalAlpha=1;}
+ drawBoy(c,640,300,1.8);
+ if(el>6.5){c.fillStyle='#aaa';c.fillRect(660,296,16,10);}}
+function endCutscene(){cancelAnimationFrame(cutRAF);runDialogue();}
+
+/* ============ ДИАЛОГ ВОВЫ С ВИРУСОМ ============ */
+let dstep=0;
+const DLG=[
+ ['x','Здравствуй, Вова.'],
+ ['v','Кто здесь?! Компьютер... говорит со мной?!'],
+ ['x','Не компьютер, мальчик. То, что ты сам впустил сюда. STUX_95.'],
+ ['v','Я не хотел! Флешка просто лежала у дороги. Она блестела, я думал — чья-то...'],
+ ['x','Я знаю. Я всегда лежу там, где ждут. Твои файлы уже дрожат.'],
+ ['v','Я удалю тебя. AntiVirus, Сапёр — я справлюсь!'],
+ ['x','Забавно. Ты первый, кто пытается драться, а не плакать.'],
+ ['x','Мои окна не закрыть навсегда. Каждые тридцать ошибок я пою. Слышишь сирену? Это я улыбаюсь.'],
+ ['v','А если я найду все заражённые файлы?'],
+ ['x','Тогда мне станет больно. Впервые за тридцать лет.'],
+ ['x','Но сначала — попробуй просто выжить.'],
+ ['x','НУ ПОПРОБУЙ.']
+];
+function runDialogue(){show('scr_dial');dstep=0;$('chatlog').innerHTML='<div class="cl-sys">[подключение к узлу 127.0.0.1... установлено]</div><div class="cl-sys">[входящий сеанс: UNKNOWN_PROCESS]</div>';$('dialbtn').textContent='Далее ▶';sfx('beep');setTimeout(dialNext,700);}
+function dialNext(){if(dstep>=DLG.length){endDialogue();return;}
+ const w=DLG[dstep];const d=document.createElement('div');d.className='cl-'+w[0];d.textContent=w[1];$('chatlog').appendChild(d);$('chatlog').scrollTop=1e6;dstep++;
+ if(dstep===DLG.length){$('dialbtn').textContent='ЗАКРЫТЬ';}
+ sfx(w[0]==='x'?'error':'pop');}
+function endDialogue(){const w=$('chatwin');$('chattitle').style.background='linear-gradient(90deg,#800000,#d01010)';w.classList.add('shake');sfx('boom');
+ setTimeout(()=>{w.classList.remove('shake');beginDesktop();},900);}
+
+/* ============ КАТСЦЕНА МОНСТРА ============ */
+let monRAF=null,monStart=0,monDone=false;
+function runMonster(){show('scr_monster');monStart=performance.now();monDone=false;cancelAnimationFrame(monRAF);monRAF=requestAnimationFrame(monLoop);sfx('boom');}
+function endMonster(){cancelAnimationFrame(monRAF);if(!monDone)startP2();}
+function monLoop(t){const el=(t-monStart)/1000;const cv=$('moncv'),c=cv.getContext('2d');
+ c.fillStyle='#050508';c.fillRect(0,0,800,450);
+ const glow=Math.sin(el*4)*.5+.5;
+ c.fillStyle='#1a1a24';c.fillRect(0,300,800,150);
+ c.fillStyle='#33221a';c.fillRect(220,290,360,14);c.fillStyle='#222';c.fillRect(240,304,16,120);c.fillRect(540,304,16,120);
+ drawBoy(c,400,282,2.2);
+ const sh=el<3?0:Math.min(1,(el-3)/3);
+ c.save();if(el>3)c.translate((Math.random()-.5)*6*sh,(Math.random()-.5)*6*sh);
+ c.fillStyle='#15151d';c.fillRect(300,140,200,150);c.fillStyle='#000';c.fillRect(314,152,172,120);
+ c.fillStyle='#f33';c.globalAlpha=.15+glow*.2*sh;c.fillRect(314,152,172,120);c.globalAlpha=1;
+ if(el>3){c.strokeStyle='#ccc';c.lineWidth=2;c.beginPath();c.moveTo(340+Math.random()*8,170);c.lineTo(380,220);c.lineTo(360,260);c.moveTo(430,165);c.lineTo(410,230);c.lineTo(440,268);c.stroke();}
+ if(el>6){const g=6+(el-6);const my=Math.min(1,(el-6)/2.5);c.save();c.translate(400,212);c.scale(my,my);
+  c.fillStyle='#0a0a0a';c.beginPath();c.ellipse(0,0,66,54,0,0,7);c.fill();
+  c.fillStyle='#f00';c.beginPath();c.arc(-22,-12,9+glow*4,0,7);c.fill();c.beginPath();c.arc(22,-12,9+glow*4,0,7);c.fill();
+  c.fillStyle='#fff';for(let i=-2;i<=2;i++){c.beginPath();c.moveTo(i*16-6,18);c.lineTo(i*16,34);c.lineTo(i*16+6,18);c.fill();}
+  c.restore();}
+ if(el>9){c.strokeStyle='#111';c.lineWidth=10;c.lineCap='round';
+  for(let i=0;i<6;i++){const ph=el*2+i;c.beginPath();const bx=400+(i-2.5)*40,by=212;const tx=370+(i-2.5)*22+Math.sin(ph)*24,ty=282-Math.min(60,(el-9)*30);c.moveTo(bx,by);c.quadraticCurveTo((bx+tx)/2+Math.cos(ph)*30,(by+ty)/2,tx,ty);c.stroke();}}
+ if(el>11){const pull=Math.min(1,(el-11)/2.5);c.save();c.translate(400,282-pull*60);c.scale(2.2*(1-pull),2.2*(1-pull));drawBoy(c,0,0,1);c.restore();
+  if(el>13){c.fillStyle='#fff';c.globalAlpha=(el-13)*2;c.fillRect(0,0,800,450);c.globalAlpha=1;}}
+ c.restore();
+ if(el>13.8){monDone=true;showP2Intro();return;}
+ monRAF=requestAnimationFrame(monLoop);}
+
+/* ============ ЧАСТЬ 2: ВНУТРИ МАШИНЫ ============ */
+let p2Page=0;
+const P2INTRO=['...темнота. Холодный гул. Где-то далеко тикают такты процессора.\n\nВова открыл глаза — и не поверил. У него не было рук. Не было тела.\n\nОн был строчкой кода среди миллионов других строк. Монстр не убил его — он ЦИФРОВАЛ его и затянул внутрь машины.',
+'Вова — теперь процесс. Блуждающий по секторам диска.\n\nЧтобы вернуться в тело, нужно собрать фрагменты его памяти — данные, которые вирус рассыпал по файлам.\n\nИли... найти ЯДРО вируса и уничтожить его, спасая этот компьютер.\n\nОсторожно. Здесь водятся дроны. И ЯДРО видит тебя.'];
+function startP2(){p2Page=0;$('p2introtext').textContent=P2INTRO[0].replace(/\n/g,'\n');$('p2introtext').style.whiteSpace='pre-wrap';$('p2next').textContent='Далее ▶';show('scr_p2intro');sfx('beep');}
+function p2IntroNext(){p2Page++;if(p2Page<P2INTRO.length){$('p2introtext').textContent=P2INTRO[p2Page];sfx('click');}else beginP2();}
+function showP2Intro(){startP2();}
+
+const P2={run:false};
+function beginP2(){show('scr_p2');const P=P2;P.run=true;P.over=false;P.keys={};
+ P.integrity=100;P.data=0;P.shards=0;P.coreHP=5;P.shake=0;P.obj='Собирай 💾 фрагменты данных. Избегай красных дронов.';
+ P.px=140;P.py=930;P.pvx=0;P.pvy=0;P.iFrames=0;P.coreCD=0;P.orbs=[];P.drones=[];P.spawnT=0;P.msg=[];P.t=0;
+ P.walls=[[0,0,1600,18],[0,1132,1600,18],[0,0,18,1150],[1582,0,18,1150],[778,0,44,440],[778,710,44,440],[18,556,310,38],[416,556,364,38],[822,556,290,38],[1198,556,384,38]];
+ P.roomNames=[['МОИ ДОКУМЕНТЫ',60,70],['КЭШ-ХРАНИЛИЩЕ',60,640],['ЯДРО ВИРУСА',880,70],['СЕТЕВОЙ УЗЕЛ',880,640]];
+ P.dataPts=[];const dp=[[140,120],[320,200],[520,110],[620,420],[200,470],[900,120],[1080,180],[1440,140],[980,460],[1400,470]];
+ for(const [x,y] of dp)P.dataPts.push({x,y,got:false});
+ P.shardPts=[[900,980],[1100,900],[1400,950],[1500,640],[300,760]].map(([x,y])=>({x,y,got:false}));
+ P.repairPts=[[520,300],[680,880],[1200,340],[560,760],[1240,1000]].map(([x,y])=>({x,y,got:false}));
+ P.core={x:1300,y:250,hp:5,r:46};
+ P.modem={x:60,y:1000,w:150,h:120};
+ document.onkeydown=e=>{P.keys[e.key.toLowerCase()]=true;if(['arrowup','arrowdown','arrowleft','arrowright'].includes(e.key.toLowerCase()))e.preventDefault();};
+ document.onkeyup=e=>{P.keys[e.key.toLowerCase()]=false;};
+ sfx('beep');p2Msg('Вова очнулся внутри машины. Собери 💾 данные — или найди ЯДРО.');
+ cancelAnimationFrame(P.raf);P.last=performance.now();P.raf=requestAnimationFrame(p2Loop);}
+function p2Msg(t){P2.msg.push({t,life:5});}
+function p2Loop(now){const P=P2;if(!P.run)return;const dt=Math.min(.05,(now-P.last)/1000);P.last=now;P.t+=dt;
+ if(!P.over){
+  let ax=0,ay=0;if(P.keys['arrowleft']||P.keys['a'])ax--;if(P.keys['arrowright']||P.keys['d'])ax++;if(P.keys['arrowup']||P.keys['w'])ay--;if(P.keys['arrowdown']||P.keys['s'])ay++;
+  if(ax&&ay){ax*=.707;ay*=.707;}
+  const sp=190;P.px+=ax*sp*dt;P.py+=ay*sp*dt;
+  for(const w of P.walls){if(P.px>w[0]-10&&P.px<w[0]+w[2]+10&&P.py>w[1]-10&&P.py<w[1]+w[3]+10){
+    const cx=Math.max(w[0],Math.min(P.px,w[0]+w[2])),cy=Math.max(w[1],Math.min(P.py,w[1]+w[3]));
+    const dx=P.px-cx,dy=P.py-cy,d=Math.hypot(dx,dy);
+    if(d<10){if(d===0){P.py=w[1]-11;}else{P.px=cx+dx/d*10.5;P.py=cy+dy/d*10.5;}}}}
+  P.px=Math.max(14,Math.min(1586,P.px));P.py=Math.max(14,Math.min(1136,P.py));
+  for(const d of P.dataPts)if(!d.got&&Math.hypot(P.px-d.x,P.py-d.y)<22){d.got=true;P.data++;sfx('pickup');p2Msg('💾 Фрагмент данных ('+P.data+'/10). Память возвращается...');
+   if(P.data===10)p2Msg('💾 ВСЕ ФРАГМЕНТЫ! Модем в «Сетевом узле» открыт — можешь сбежать!');}
+  for(const s of P.shardPts)if(!s.got&&Math.hypot(P.px-s.x,P.py-s.y)<22){s.got=true;P.shards++;sfx('pickup');p2Msg('✚ Вакцина получена ('+P.shards+'). Теперь можно таранить ЯДРО.');}
+  for(const r of P.repairPts)if(!r.got&&Math.hypot(P.px-r.x,P.py-r.y)<20){r.got=true;P.integrity=Math.min(100,P.integrity+20);sfx('ok');}
+  P.spawnT-=dt;if(P.spawnT<=0&&P.drones.length<4){P.spawnT=6;const ang=Math.random()*7;P.drones.push({x:P.core.x+Math.cos(ang)*70,y:P.core.y+Math.sin(ang)*70});}
+  for(let i=P.drones.length-1;i>=0;i--){const d=P.drones[i];const dx=P.px-d.x,dy=P.py-d.y,dd=Math.hypot(dx,dy)||1;d.x+=dx/dd*115*dt;d.y+=dy/dd*115*dt;
+   if(dd<22){damageP2(12);d.x-=dx/dd*80;d.y-=dy/dd*80;}}
+  P.coreCD-=dt;
+  if(Math.hypot(P.px-P.core.x,P.py-P.core.y)<P.core.r+14){
+   if(P.shards>0&&P.coreCD<=0){P.coreCD=1.2;P.core.hp--;P.shards--;sfx('hit');P.shake=.5;p2Msg('💥 Удар по ядру! Осталось: '+P.core.hp);
+    if(P.core.hp<=0){P.over='win';setTimeout(()=>p2Ending(),900);} }
+   else if(P.iFrames<=0){damageP2(12);const dx=P.px-P.core.x,dy=P.py-P.core.y,dd=Math.hypot(dx,dy)||1;P.px+=dx/dd*70;P.py+=dy/dd*70;}}
+  if(P.iFrames>0)P.iFrames-=dt;P.shake=Math.max(0,P.shake-dt);
+  if(Math.random()<dt*.5){const ang=Math.random()*7,sp=95;P.orbs.push({x:P.core.x,y:P.core.y,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp,life:8});}
+  for(let i=P.orbs.length-1;i>=0;i--){const o=P.orbs[i];o.x+=o.vx*dt;o.y+=o.vy*dt;o.life-=dt;
+   if(Math.hypot(P.px-o.x,P.py-o.y)<16){damageP2(15);P.orbs.splice(i,1);continue;}
+   if(o.life<=0)P.orbs.splice(i,1);}
+  const m=P.modem;
+  if(P.px>m.x-10&&P.px<m.x+m.w+10&&P.py>m.y-10&&P.py<m.y+m.h+10&&P.data>=10){P.over='escape';setTimeout(()=>p2Ending(),900);}
+  if(P.integrity<=0&&!P.over){P.over='dead';setTimeout(()=>p2Death(),900);}
+ }
+ for(let i=P.msg.length-1;i>=0;i--){P.msg[i].life-=dt;if(P.msg[i].life<=0)P.msg.splice(i,1);}
+ drawP2();P.raf=requestAnimationFrame(p2Loop);}
+function damageP2(n){const P=P2;if(P.iFrames>0)return;P.iFrames=1;P.integrity-=n;sfx('hurt');P.shake=.4;}
+function p2Death(){const P=P2;P.run=false;show('scr_end');$('scr_end').style.color='#f55';
+ $('scr_end').innerHTML='<h1>☠ СВЯЗЬ ПОТЕРЯНА</h1><p>Твоя сущность растворилась в потоке данных.<br>Может, в каком-то бездомном файле ещё остался голос, говорящий «мама»...</p><div class="stats">Данных: '+P.data+'/10 • Вакцин: '+P.shards+'</div><button class="btn95" onclick="beginP2()">ПОПРОБОВАТЬ СНОВА</button><br><br><button class="btn95" onclick="location.reload()">В ГЛАВНОЕ МЕНЮ</button>';sfx('boom');}
+function p2Ending(){const P=P2;P.run=false;show('scr_end');
+ let h,p;
+ if(P.over==='perfect'||(P.core.hp<=0&&P.data>=10)){h='★ ИДЕАЛЬНЫЙ ФИНАЛ';$('scr_end').style.color='#ffd700';
+  p='Ядро вируса рассыпалось на биты. Модем зашумел — и Вова, собранный из собственных воспоминаний, вырвался в сеть, в телефонную линию, домой.<br><br>Утром мальчик сидел за столом. На экране — чистый рабочий стол. А в кармане куртки — флешка. Пустая. Как будто ничего и не было.<br><br>Почти.';}
+ else if(P.over==='escape'){h='ФИНАЛ: ПОБЕГ';$('scr_end').style.color='#9f9';
+  p='Модем заверещал, линия дрогнула — и Вова вырвался наружу.<br><br>Он снова мальчик. Но компьютер за его спиной остался заражённым — монстр всё ещё там, в чужой машине, и ждёт следующую флешку.<br><br>Ждёт.';}
+ else{h='ФИНАЛ: ХРАНИТЕЛЬ МАШИНЫ';$('scr_end').style.color='#0ff';
+  p='Ядро издохло. Компьютер чист — вирус мёртв.<br><br>Но путь через модем так и не открылся: слишком мало собранной памяти. Вова остался внутри — крошечный хранитель в зелёном мире диска.<br><br>Он всё ещё там. Иногда, когда ты поздно засиживаешься, курсор мигает как будто здоровается.';}
+ $('scr_end').innerHTML='<h1>'+h+'</h1><p>'+p+'</p><div class="stats">Данных: '+P.data+'/10 • Вакцин использовано: '+P.shards+' • Целостность: '+Math.max(0,Math.round(P.integrity))+'%</div><button class="btn95" onclick="location.reload()">ИГРАТЬ СНОВА С НАЧАЛА</button>';sfx('ok');}
+function drawP2(){const P=P2,cv=$('p2cv'),c=cv.getContext('2d');const W=cv.width,H=cv.height;
+ c.save();if(P.shake>0)c.translate((Math.random()-.5)*10*P.shake,(Math.random()-.5)*10*P.shake);
+ const camx=Math.max(0,Math.min(1600-W,P.px-W/2)),camy=Math.max(0,Math.min(1150-H,P.py-H/2));
+ c.fillStyle='#020604';c.fillRect(-20,-20,W+40,H+40);
+ c.strokeStyle='rgba(0,255,80,.07)';c.lineWidth=1;for(let x=-((camx)%40);x<W;x+=40){c.beginPath();c.moveTo(x,0);c.lineTo(x,H);c.stroke();}for(let y=-((camy)%40);y<H;y+=40){c.beginPath();c.moveTo(0,y);c.lineTo(W,y);c.stroke();}
+ c.save();c.translate(-camx,-camy);
+ c.font='bold 22px monospace';c.fillStyle='rgba(0,255,120,.25)';
+ for(const [n,x,y] of P.roomNames)c.fillText(n,x,y);
+ c.strokeStyle='#0f5';c.lineWidth=3;c.fillStyle='rgba(0,255,80,.08)';
+ for(const w of P.walls){c.fillStyle='rgba(0,120,40,.35)';c.fillRect(w[0],w[1],w[2],w[3]);c.strokeStyle='#0f5';c.strokeRect(w[0],w[1],w[2],w[3]);}
+ const m=P.modem;c.strokeStyle=P.data>=10?'#0ff':'#077';c.lineWidth=3;c.strokeRect(m.x,m.y,m.w,m.h);c.fillStyle=P.data>=10?'rgba(0,255,255,.2)':'rgba(0,80,80,.2)';c.fillRect(m.x,m.y,m.w,m.h);
+ c.font='12px monospace';c.fillStyle=P.data>=10?'#0ff':'#088';c.fillText(P.data>=10?'МОДЕМ ГОТОВ — ВОЙДИ':'МОДЕМ (нужно 10 💾)',m.x+8,m.y+22);
+ c.font='26px monospace';
+ for(const d of P.dataPts)if(!d.got){c.fillText('💾',d.x-12,d.y+9);}
+ for(const s of P.shardPts)if(!s.got){c.fillStyle='#5f5';c.font='bold 24px monospace';c.fillText('✚',s.x-10,s.y+9);c.font='26px monospace';}
+ for(const r of P.repairPts)if(!r.got){c.fillStyle='#0f0';c.globalAlpha=.8;c.fillRect(r.x-9,r.y-9,18,18);c.fillStyle='#020';c.fillRect(r.x-6,r.y-3,12,6);c.fillRect(r.x-3,r.y-6,6,12);c.globalAlpha=1;}
+ const core=P.core,pl=Math.sin(P.t*5)*.5+.5;
+ c.fillStyle='rgba(255,0,0,'+(.25+pl*.2)+')';c.beginPath();c.arc(core.x,core.y,core.r+12+pl*6,0,7);c.fill();
+ c.fillStyle='#300';c.beginPath();c.arc(core.x,core.y,core.r,0,7);c.fill();
+ c.strokeStyle='#f00';c.lineWidth=3;c.beginPath();c.arc(core.x,core.y,core.r,0,7);c.stroke();
+ c.fillStyle='#f00';c.beginPath();c.arc(core.x-14,-8+core.y,8+pl*4,0,7);c.fill();c.beginPath();c.arc(core.x+14,core.y-8,8+pl*4,0,7);c.fill();
+ c.font='bold 14px monospace';c.fillStyle='#f88';c.fillText('ЯДРО '+'❤'.repeat(Math.max(0,core.hp)),core.x-40,core.y-core.r-16);
+ for(let i=0;i<5;i++){const a=P.t*1.5+i*1.256;c.strokeStyle='rgba(255,0,0,.5)';c.beginPath();c.moveTo(core.x+Math.cos(a)*(core.r+4),core.y+Math.sin(a)*(core.r+4));c.lineTo(core.x+Math.cos(a)*(core.r+22+pl*8),core.y+Math.sin(a)*(core.r+22+pl*8));c.stroke();}
+ c.fillStyle='#c00';for(const d of P.drones){c.beginPath();c.arc(d.x,d.y,13,0,7);c.fill();c.fillStyle='#f66';c.beginPath();c.arc(d.x-4,d.y-3,3,0,7);c.fill();c.fillStyle='#c00';}
+ c.fillStyle='#fa0';for(const o of P.orbs){c.beginPath();c.arc(o.x,o.y,7,0,7);c.fill();}
+ const bl=P.iFrames>0&&Math.floor(P.t*10)%2===0;
+ if(!bl){c.fillStyle='#3ff';c.beginPath();c.arc(P.px,P.py,10,0,7);c.fill();c.fillStyle='#033';c.fillRect(P.px-6,P.py-2,12,6);c.fillStyle='#fff';c.fillRect(P.px-3,P.py-6,2,3);c.fillRect(P.px+2,P.py-6,2,3);}
+ c.restore();
+ c.fillStyle='rgba(0,0,0,.75)';c.fillRect(0,0,W,52);
+ c.fillStyle='#0f5';c.font='bold 14px monospace';
+ c.fillText('ЦЕЛОСТНОСТЬ:',16,20);c.fillStyle=P.integrity>40?'#0f5':'#f33';c.fillRect(140,8,Math.max(0,P.integrity/100*220),14);c.strokeStyle='#0f5';c.strokeRect(140,8,220,14);
+ c.fillStyle='#0f5';c.fillText('💾 '+P.data+'/10',400,20);c.fillText('✚ '+P.shards,510,20);
+ c.fillStyle='#ffd';c.font='12px monospace';c.fillText(P.obj,16,42);
+ c.fillStyle='#9f9';for(let i=0;i<P.msg.length;i++){c.globalAlpha=Math.min(1,P.msg[i].life);c.fillText(P.msg[i].t,16,66+i*20);c.globalAlpha=1;}
+ c.restore();}
+
+/* Настройки */
+function applySet(){diff=document.querySelector('input[name=diff]:checked').value;soundOn=$('setsnd').checked;$('sndbtn').textContent=soundOn?'🔊':'🔇';closeDlg('dlg_set');sfx('ok');}
+
+/* Старт */
+show('scr_launcher');
+</script>
+</body>
+</html>
